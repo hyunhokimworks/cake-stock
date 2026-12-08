@@ -150,19 +150,21 @@ function renderSync() {
 function vStock() {
   const cakes = activeCakes();
   const cats = ['all', 'season', 'whole', 'slice'];
-  const list = cakes.filter(c => ui.cat === 'all' || c.cat === ui.cat);
-  const tot = cakes.reduce((a, c) => { const p = per(c.id); a.on += Math.max(0, p.onHand); a.r += p.todayResv; a.in += p.incoming; return a; }, { on: 0, r: 0, in: 0 });
+  const list = cakes.filter(c => ui.cat === 'all' || c.cat === ui.cat || (ui.cat === 'resv' && (() => { const p = per(c.id); return p.todayResv + p.overdue + p.futureResv > 0; })()));
+  const tot = cakes.reduce((a, c) => { const p = per(c.id); a.on += Math.max(0, p.onHand); a.r += p.todayResv + p.overdue; a.all += p.todayResv + p.overdue + p.futureResv; a.in += p.incoming; return a; }, { on: 0, r: 0, all: 0, in: 0 });
+  const resvCount = [...S.resv.values()].filter(r => r.status === 'pending').length;
   const overdue = [...S.resv.values()].filter(r => r.status === 'pending' && r.date < today());
   const short = shortages();
 
-  let h = `<div class="summary">
+  let h = `<div class="summary four">
     <div class="stat"><b>${tot.on}</b><span>매장 재고</span></div>
-    <div class="stat ${tot.r ? 'warn' : ''}"><b>${tot.r}</b><span>오늘 픽업 대기</span></div>
+    <div class="stat acc" data-go="resv"><b>${tot.all}</b><span>예약 대기 (${resvCount}건)</span></div>
+    <div class="stat ${tot.r ? 'warn' : ''}" data-go="resv"><b>${tot.r}</b><span>오늘 픽업</span></div>
     <div class="stat"><b>${tot.in}</b><span>입고 예정</span></div></div>`;
   if (overdue.length) h += `<div class="alert warn">지난 날짜 미픽업 예약 ${overdue.length}건 — 예약 탭에서 픽업/노쇼 처리해 주세요.</div>`;
   if (short.length) h += `<div class="alert bad"><b>예약 대비 부족</b> (발주 필요)<ul>${short.slice(0, 6).map(s => `<li>${relDay(s.date)}까지 ${esc(s.cake.name)} <b>${s.need}개</b> 부족</li>`).join('')}</ul></div>`;
 
-  h += `<div class="chips">${cats.map(k => `<button class="chip ${ui.cat === k ? 'on' : ''}" data-cat="${k}">${k === 'all' ? '전체' : CAT[k]}</button>`).join('')}</div>`;
+  h += `<div class="chips">${cats.map(k => `<button class="chip ${ui.cat === k ? 'on' : ''}" data-cat="${k}">${k === 'all' ? '전체' : CAT[k]}</button>`).join('')}<button class="chip ${ui.cat === 'resv' ? 'on' : ''}" data-cat="resv">예약 있는 것<span class="n">${cakes.filter(c => { const p = per(c.id); return p.todayResv + p.overdue + p.futureResv > 0; }).length}</span></button></div>`;
   if (!list.length) h += `<div class="empty">케이크가 없습니다. 설정 → 케이크 목록에서 추가하세요.</div>`;
   h += `<div class="grid">${list.map(c => {
     const p = per(c.id);
@@ -172,12 +174,14 @@ function vStock() {
       <div class="body">
         <div class="nm">${esc(c.name)}</div>
         <div class="big ${cls}"><b>${p.available}</b><span>판매 가능</span></div>
-        <div class="meta"><span>매장 ${p.onHand}</span>${p.todayResv + p.overdue ? `<span class="r">오늘예약 ${p.todayResv + p.overdue}</span>` : ''}${p.futureResv ? `<span>이후예약 ${p.futureResv}</span>` : ''}${p.incoming ? `<span class="in">입고예정 ${p.incoming}</span>` : ''}</div>
+        <div class="meta"><span>매장 ${p.onHand}</span>${p.incoming ? `<span class="in">입고예정 ${p.incoming}</span>` : ''}</div>
+        <div class="rv ${p.todayResv + p.overdue + p.futureResv ? 'has' : ''}">예약 <b>${p.todayResv + p.overdue + p.futureResv}</b>개${p.todayResv + p.overdue + p.futureResv ? ` <span>오늘 ${p.todayResv + p.overdue} · 이후 ${p.futureResv}</span>` : ''}</div>
         <div class="acts"><button class="btn sm" data-sale="${c.id}">−1 판매</button><button class="btn sm ghost" data-detail="${c.id}">더보기</button></div>
       </div></div>`;
   }).join('')}</div>`;
   view.innerHTML = h;
   view.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ui.cat = b.dataset.cat; render(); });
+  view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { ui.tab = b.dataset.go; ui.day = today(); render(); window.scrollTo(0, 0); });
   view.querySelectorAll('[data-sale]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const id = b.dataset.sale; emit('adj', { cakeId: id, delta: -1, reason: 'sale' }, `${cakeName(id)} 1개 판매`); });
   view.querySelectorAll('[data-detail]').forEach(b => b.onclick = ev => { ev.stopPropagation(); cakeSheet(b.dataset.detail); });
   view.querySelectorAll('.cake .ph').forEach(b => b.onclick = () => cakeSheet(b.closest('.cake').dataset.cake));
@@ -227,7 +231,10 @@ function vResv() {
   const days = []; for (let i = -1; i < 21; i++) days.push(addDays(t, i));
   const overdue = all.filter(r => r.status === 'pending' && r.date < t).sort((a, b) => a.date.localeCompare(b.date));
 
-  let h = `<div class="days">${days.map(d => { const dd = new Date(d + 'T00:00:00'); const c = pendingOn(d);
+  const pend = all.filter(r => r.status === 'pending');
+  const byCakeAll = {}; pend.forEach(r => byCakeAll[r.cakeId] = (byCakeAll[r.cakeId] || 0) + Number(r.qty));
+  let h = `<div class="alert info" style="margin-bottom:8px"><b>현재 예약 대기 ${pend.length}건 · 케이크 ${pend.reduce((a, r) => a + Number(r.qty), 0)}개</b>${Object.keys(byCakeAll).length ? `<div class="chips" style="padding:6px 0 0">${Object.entries(byCakeAll).sort((a, b) => b[1] - a[1]).map(([id, n]) => `<span class="chip">${esc(cakeName(id))}<span class="n">${n}</span></span>`).join('')}</div>` : ''}</div>
+  <div class="days">${days.map(d => { const dd = new Date(d + 'T00:00:00'); const c = pendingOn(d);
     return `<button class="day ${ui.day === d ? 'on' : ''}" data-day="${d}">${d === t ? '오늘' : WD[dd.getDay()]}<b>${dd.getDate()}</b><span class="c">${c ? c + '개' : ''}</span></button>`; }).join('')}</div>`;
   h += `<div class="row" style="margin-bottom:8px"><input type="date" id="dayPick" value="${ui.day}" class="btn sm"><span class="spacer"></span><input id="q" placeholder="이름·전화 검색" class="btn sm" style="width:140px;font-weight:400" value="${esc(ui.q || '')}"></div>`;
 

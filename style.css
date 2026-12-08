@@ -59,8 +59,10 @@ h2:first-child { margin-top: 4px; }
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, 1fr); } }
 .cake { background: var(--card); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); display: flex; flex-direction: column; }
-.cake .ph { aspect-ratio: 16/10; position: relative; }
-.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cake .ph { aspect-ratio: 1/1; position: relative; background: radial-gradient(circle at 50% 60%, #fff 0%, #f6eeea 75%); }
+@media (prefers-color-scheme: dark) { .cake .ph, .thumb, .pick button .ph { background: radial-gradient(circle at 50% 60%, #3a302d 0%, #2a2321 75%) !important; } }
+.ph img, .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 6%; }
+.thumb { background: #f6eeea; }
 .ph .ph-empty { width: 100%; height: 100%; display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #fff; }
 .cake .badge { position: absolute; left: 8px; top: 8px; font-size: 11px; background: rgba(0,0,0,.55); color: #fff; padding: 2px 7px; border-radius: 999px; }
 .cake .body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
@@ -158,3 +160,15 @@ table.short td:last-child { text-align: right; font-weight: 700; color: var(--ba
 .code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; word-break: break-all; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 .ph-empty svg { width: 62%; height: auto; }
 .item .thumb .ph-empty svg, .orow .thumb .ph-empty svg, .pick .ph-empty svg { width: 80%; }
+
+.summary.four { grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.summary.four .stat { padding: 9px 8px; }
+.summary.four .stat b { font-size: 20px; }
+.summary.four .stat span { font-size: 11.5px; }
+.stat.acc b { color: var(--accent); }
+.stat[data-go] { cursor: pointer; }
+.cake .rv { font-size: 12.5px; color: var(--mute); background: var(--line); border-radius: 8px; padding: 4px 8px; }
+.cake .rv b { font-size: 15px; }
+.cake .rv.has { background: var(--accent-soft); color: var(--accent); }
+.cake .rv span { font-size: 11.5px; opacity: .85; }
+@media (min-width: 900px) { .grid { grid-template-columns: repeat(4, 1fr); } main { max-width: 1100px; } }
