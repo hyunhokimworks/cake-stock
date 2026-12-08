@@ -156,3 +156,5 @@ table.short td:last-child { text-align: right; font-weight: 700; color: var(--ba
 .logi.void { opacity: .45; text-decoration: line-through; }
 .logi .w { color: var(--mute); font-size: 12px; }
 .code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; word-break: break-all; background: var(--card); border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
+.ph-empty svg { width: 62%; height: auto; }
+.item .thumb .ph-empty svg, .orow .thumb .ph-empty svg, .pick .ph-empty svg { width: 80%; }

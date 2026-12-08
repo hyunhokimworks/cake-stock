@@ -118,10 +118,11 @@ const cakeName = id => S.cakes.get(id)?.name || '(삭제된 케이크)';
 const per = id => S.per.get(id) || { onHand: 0, todayResv: 0, overdue: 0, futureResv: 0, incoming: 0, available: 0, sold: 0, waste: 0 };
 
 function photoHTML(c) {
-  if (c?.photo) return `<img src="${c.photo}" alt="">`;
+  const src = c?.photo || c?.img;
+  if (src) return `<img src="${src}" alt="${esc(c.name)}" loading="lazy">`;
+  // 사진 없는 케이크: 글자 대신 케이크 그림(색은 이름마다 다르게)
   const hue = [...(c?.name || '?')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
-  const label = (c?.name || '?').replace(/[()]/g, '').trim().slice(0, 2);
-  return `<div class="ph-empty" style="background:linear-gradient(135deg,hsl(${hue} 45% 62%),hsl(${(hue + 30) % 360} 50% 45%))">${esc(label)}</div>`;
+  return `<div class="ph-empty" style="background:hsl(${hue} 55% 92%)"><svg viewBox="0 0 64 48" aria-hidden="true"><rect x="12" y="22" width="40" height="18" rx="3" fill="hsl(${hue} 45% 52%)"/><rect x="12" y="22" width="40" height="5" rx="2" fill="#fff" opacity=".85"/><rect x="18" y="12" width="28" height="11" rx="3" fill="hsl(${hue} 45% 62%)"/><circle cx="25" cy="11" r="3" fill="#e0384f"/><circle cx="32" cy="10" r="3" fill="#e0384f"/><circle cx="39" cy="11" r="3" fill="#e0384f"/><rect x="8" y="40" width="48" height="3" rx="1.5" fill="hsl(${hue} 30% 70%)"/></svg></div>`;
 }
 
 // ---------- 화면 ----------
@@ -464,7 +465,7 @@ function vSet() {
   h += `<h2>케이크 목록</h2><p class="small muted">사진을 눌러 매장에서 직접 찍어 등록하세요. 안 파는 케이크는 숨기면 됩니다.</p>
     <button class="btn wide" id="addCake" style="margin-bottom:8px">＋ 케이크 추가</button>
     <div class="list">${cakes.map(c => `<div class="item ${c.active === false ? 'done' : ''}"><div class="hd"><div class="thumb" style="width:52px;height:52px">${photoHTML(c)}</div>
-      <div style="flex:1;min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${CAT[c.cat] || ''}${c.price ? ' · ' + won(c.price) : ''}${c.active === false ? ' · 숨김' : ''}</div></div>
+      <div style="flex:1;min-width:0"><div class="t">${esc(c.name)}</div><div class="s">${CAT[c.cat] || ''}${c.price ? ' · ' + won(c.price) : ''}${c.active === false ? ' · 숨김' : ''} ${c.check ? '<span class="tag warn">이름·가격 확인 필요</span>' : ''}${!c.photo && !c.img ? ' <span class="tag">사진 없음</span>' : ''}</div></div>
       <button class="btn sm" data-ec="${c.id}">수정</button></div></div>`).join('')}</div>
 
     <h2>백업</h2>
@@ -524,13 +525,14 @@ function cakeForm(c) {
       const f = e.target.files[0]; if (!f) return;
       photo = await resize(f, 480); root.querySelector('#pv').innerHTML = `<img src="${photo}" alt="" style="width:100%;height:100%;object-fit:cover">`;
     };
-    const pd = root.querySelector('#pdel'); if (pd) pd.onclick = () => { photo = ''; root.querySelector('#pv').innerHTML = photoHTML({ name: c.name }); };
+    const pd = root.querySelector('#pdel'); if (pd) pd.onclick = () => { photo = ''; root.querySelector('#pv').innerHTML = photoHTML({ name: c.name, img: c.img }); };
     root.querySelector('#kSave').onclick = () => {
       const name = root.querySelector('#kName').value.trim(); if (!name) return toast('이름을 넣어 주세요');
       const pr = root.querySelector('#kPrice').value;
       const d = { id: c.id, name, cat: root.querySelector('#kCat').value, price: pr === '' ? null : Number(pr) };
       if (photo !== (c.photo || '')) d.photo = photo;
       if (!editing) d.active = true;
+      if (editing && c.check) d.check = false; // 매장에서 저장하면 확인 끝난 것으로 본다
       emit('cake', d, `${name} 저장`); closeSheet();
     };
     const hb = root.querySelector('#kHide'); if (hb) hb.onclick = () => { emit('cake', { id: c.id, active: c.active === false }, c.active === false ? '다시 보이게 함' : '숨김 처리'); closeSheet(); };
