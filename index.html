@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>케이크 재고</title>
+<meta name="theme-color" content="#fbf7f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="케이크 재고">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="title">케이크 재고</div>
+    <div class="sub" id="today"></div>
+  </div>
+  <button class="sync" id="syncBadge" type="button"></button>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs" id="tabs">
+  <button data-tab="stock" class="on"><span class="i">▦</span>재고</button>
+  <button data-tab="resv"><span class="i">☎</span>예약</button>
+  <button data-tab="order"><span class="i">⇣</span>발주</button>
+  <button data-tab="log"><span class="i">≡</span>기록</button>
+  <button data-tab="set"><span class="i">⚙</span>설정</button>
+</nav>
+
+<div class="sheet-bg" id="sheetBg" hidden></div>
+<section class="sheet" id="sheet" hidden></section>
+<div class="toast" id="toast" hidden></div>
+
+<script src="seed.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
