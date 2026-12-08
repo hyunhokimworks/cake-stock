@@ -1,6 +1,6 @@
 'use strict';
 /* 케이크 재고 — 매장 케이크 재고·발주·예약 관리
- * 모든 변경은 '이벤트'로 쌓고(누가·언제·무엇), 재고는 이벤트를 다시 계산해서 낸다.
+ * 모든 변경은 '이벤트'로 쌓고(언제·무엇), 재고는 이벤트를 다시 계산해서 낸다.
  * 그래서 여러 폰이 동시에 써도 충돌이 없고, 기록 탭에서 아무 작업이나 되돌릴 수 있다.
  * 공유: Supabase 연결 시 사장님·직원 폰이 같은 데이터를 본다(설정 탭). 미연결이면 이 기기에 저장.
  */
@@ -33,7 +33,7 @@ const CAT = { season: '시즌', whole: '홀케이크', slice: '조각' };
 
 // ---------- 이벤트 ----------
 function emit(type, data, msg) {
-  const e = { id: uid(), type, data, who: who || '이름없음', ts: Date.now() };
+  const e = { id: uid(), type, data, who: '매장', ts: Date.now() };
   events.push(e); queue.push(e);
   save(LS.events, events); save(LS.queue, queue);
   render();
@@ -131,7 +131,7 @@ const view = $('#view');
 
 function render() {
   S = compute();
-  $('#today').textContent = `${fmtDay(today())} · ${who ? esc(who) : '이름 미설정'}`;
+  $('#today').textContent = fmtDay(today());
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
   renderSync();
   ({ stock: vStock, resv: vResv, order: vOrder, log: vLog, set: vSet })[ui.tab]();
@@ -141,7 +141,7 @@ function render() {
 function renderSync() {
   const b = $('#syncBadge');
   const q = queue.length;
-  if (!cfg.url) { b.className = 'sync off'; b.textContent = '이 기기에 저장'; }
+  b.hidden = !cfg.url; if (!cfg.url) return;
   else if (syncState === 'err') { b.className = 'sync err'; b.textContent = q ? `전송 대기 ${q}` : '연결 오류'; }
   else { b.className = 'sync on'; b.textContent = q ? `전송 중 ${q}` : '공유 중 ✓'; }
 }
@@ -355,12 +355,12 @@ function vOrder() {
     const g = groups[k].sort((a, b) => (S.cakes.get(a.cakeId)?.order ?? 0) - (S.cakes.get(b.cakeId)?.order ?? 0));
     const late = k < today();
     h += `<div class="item" style="margin-bottom:8px"><div class="row"><div class="t">${relDay(k)} 도착 예정 ${late ? '<span class="tag bad">지연</span>' : ''}</div><span class="spacer"></span><span class="small muted">${g.reduce((a, o) => a + Number(o.qty), 0)}개</span></div>
-      <div class="olist">${g.map(o => `<div class="orow"><div class="thumb" style="width:34px;height:34px;border-radius:7px;overflow:hidden">${photoHTML(S.cakes.get(o.cakeId))}</div><div class="nm">${esc(cakeName(o.cakeId))}<span class="hint" style="color:var(--mute);font-weight:400">${fmtDay(o.date)} 발주 · ${esc(o.by)}</span></div><b>${o.qty}</b>
+      <div class="olist">${g.map(o => `<div class="orow"><div class="thumb" style="width:34px;height:34px;border-radius:7px;overflow:hidden">${photoHTML(S.cakes.get(o.cakeId))}</div><div class="nm">${esc(cakeName(o.cakeId))}<span class="hint" style="color:var(--mute);font-weight:400">${fmtDay(o.date)} 발주</span></div><b>${o.qty}</b>
         <button class="btn sm ok" data-recv="${o.id}">입고</button><button class="btn sm ghost" data-ocancel="${o.id}">×</button></div>`).join('')}</div>
       <div class="acts"><button class="btn sm ok" data-recvall="${k}">전부 입고 확인</button></div></div>`;
   }
   const done = [...S.orders.values()].filter(o => o.status === 'done').sort((a, b) => b.recvTs - a.recvTs).slice(0, 15);
-  if (done.length) h += `<h2>최근 입고</h2><div class="list">${done.map(o => `<div class="item done"><div class="s">${fmtTs(o.recvTs)} · ${esc(cakeName(o.cakeId))} <b>${o.received}개</b> 입고${Number(o.received) !== Number(o.qty) ? ` <span class="tag warn">발주 ${o.qty}</span>` : ''} · ${esc(o.recvBy)}</div></div>`).join('')}</div>`;
+  if (done.length) h += `<h2>최근 입고</h2><div class="list">${done.map(o => `<div class="item done"><div class="s">${fmtTs(o.recvTs)} · ${esc(cakeName(o.cakeId))} <b>${o.received}개</b> 입고${Number(o.received) !== Number(o.qty) ? ` <span class="tag warn">발주 ${o.qty}</span>` : ''}</div></div>`).join('')}</div>`;
   view.innerHTML = h;
   $('#newOrder').onclick = orderForm;
   view.querySelectorAll('[data-recv]').forEach(b => b.onclick = () => {
@@ -439,10 +439,10 @@ function describe(e) {
 }
 function vLog() {
   const list = events.filter(e => e.type !== 'void' && e.type !== 'unvoid').sort((a, b) => b.ts - a.ts).slice(0, 300);
-  let h = `<h2>작업 기록</h2><p class="small muted">누가 언제 무엇을 했는지 전부 남습니다. 실수한 작업은 '되돌리기'를 누르세요.</p>`;
+  let h = `<h2>작업 기록</h2><p class="small muted">언제 무엇을 했는지 전부 남습니다. 실수한 작업은 '되돌리기'를 누르세요.</p>`;
   if (!list.length) h += `<div class="empty">아직 기록이 없습니다</div>`;
   h += list.map(e => { const v = S.isVoid(e.id);
-    return `<div class="logi ${v ? 'void' : ''}"><div style="flex:1"><div>${esc(describe(e))}</div><div class="w">${fmtTs(e.ts)} · ${esc(e.who)}</div></div>
+    return `<div class="logi ${v ? 'void' : ''}"><div style="flex:1"><div>${esc(describe(e))}</div><div class="w">${fmtTs(e.ts)}</div></div>
       ${v ? `<button class="btn sm ghost" data-unvoid="${e.id}" style="text-decoration:none">복구</button>` : `<button class="btn sm ghost" data-void="${e.id}">되돌리기</button>`}</div>`; }).join('');
   view.innerHTML = h;
   view.querySelectorAll('[data-void]').forEach(b => b.onclick = () => emit('void', { eventId: b.dataset.void }, '되돌렸습니다'));
@@ -452,23 +452,7 @@ function vLog() {
 // --- 설정 탭
 function vSet() {
   const cakes = [...S.cakes.values()].sort((a, b) => a.order - b.order);
-  let h = `<h2>내 이름</h2>
-    <div class="row"><input id="who" class="btn" style="flex:1;font-weight:400" value="${esc(who)}" placeholder="예: 사장님, 현호"><button class="btn pri" id="saveWho">저장</button></div>
-    <p class="small muted">작업 기록에 이 이름이 남습니다.</p>
-
-    <h2>매장 공유 (사장님·직원 같이 보기)</h2>`;
-  if (cfg.url) {
-    h += `<div class="alert info">공유 중 · 매장 코드 <b>${esc(cfg.store)}</b></div>
-      <div class="row wrap"><button class="btn" id="shareLink">직원 초대 링크 복사</button><button class="btn" id="syncNow">지금 동기화</button><button class="btn danger" id="unlink">이 폰 연결 해제</button></div>
-      <p class="small muted">초대 링크를 카톡으로 보내면, 받은 사람이 열기만 해도 같은 매장 데이터에 연결됩니다. 링크가 곧 열쇠이니 매장 사람에게만 보내세요.</p>`;
-  } else {
-    h += `<p class="small muted">지금은 이 기기에 저장됩니다. Supabase(무료)를 연결하면 모든 폰이 같은 재고를 봅니다. 초대 링크를 받았다면 그 링크로 열면 자동 연결됩니다.</p>
-      <div class="field"><label>Supabase Project URL</label><input id="cUrl" placeholder="https://xxxx.supabase.co"></div>
-      <div class="field"><label>anon public key</label><input id="cKey" placeholder="eyJ..."></div>
-      <div class="field"><label>매장 코드 (12자 이상, 추측하기 어렵게)</label><input id="cStore" value="${esc(cfg.store || suggestCode())}"></div>
-      <button class="btn pri wide" id="link">연결하기</button>`;
-  }
-
+  let h = '';
   h += `<h2>케이크 목록</h2><p class="small muted">사진을 눌러 매장에서 직접 찍어 등록하세요. 안 파는 케이크는 숨기면 됩니다.</p>
     <button class="btn wide" id="addCake" style="margin-bottom:8px">＋ 케이크 추가</button>
     <div class="list">${cakes.map(c => `<div class="item ${c.active === false ? 'done' : ''}"><div class="hd"><div class="thumb" style="width:52px;height:52px">${photoHTML(c)}</div>
@@ -480,23 +464,6 @@ function vSet() {
     <p class="small muted" style="margin-top:14px">기본 케이크 목록 출처: 투썸플레이스 공식 홈페이지 신제품 소식(2026 홀리데이 9종) · 상시 메뉴는 매장 판매 목록에 맞게 수정하세요.</p>`;
   view.innerHTML = h;
 
-  $('#saveWho').onclick = () => { who = $('#who').value.trim(); save(LS.who, who); toast('이름 저장'); render(); };
-  if (cfg.url) {
-    $('#shareLink').onclick = async () => {
-      const link = location.origin + location.pathname + '#join=' + btoa(unescape(encodeURIComponent(JSON.stringify({ u: cfg.url, k: cfg.key, s: cfg.store }))));
-      try { if (navigator.share) await navigator.share({ title: '케이크 재고 앱', text: '매장 케이크 재고 앱 초대 링크', url: link }); else { await navigator.clipboard.writeText(link); toast('링크를 복사했습니다'); } }
-      catch { prompt('이 링크를 복사해서 보내세요', link); }
-    };
-    $('#syncNow').onclick = () => sync(true);
-    $('#unlink').onclick = () => { if (!confirm('이 폰의 공유 연결을 해제할까요? (서버 데이터는 그대로 남습니다)')) return; cfg = {}; save(LS.cfg, cfg); render(); };
-  } else {
-    $('#link').onclick = async () => {
-      const url = $('#cUrl').value.trim().replace(/\/+$/, ''); const key = $('#cKey').value.trim(); const store = $('#cStore').value.trim();
-      if (!/^https:\/\/.+/.test(url) || key.length < 20) return toast('URL과 키를 확인해 주세요');
-      if (store.length < 12) return toast('매장 코드는 12자 이상');
-      await connect({ url, key, store });
-    };
-  }
   $('#addCake').onclick = () => cakeForm();
   view.querySelectorAll('[data-ec]').forEach(b => b.onclick = () => cakeForm(S.cakes.get(b.dataset.ec)));
   $('#exp').onclick = () => {
@@ -638,7 +605,7 @@ async function connect(c) {
   try {
     const j = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
     if (cfg.url && cfg.store === j.s) return toast('이미 연결된 매장입니다');
-    if (confirm(`매장 공유 데이터(${j.s})에 연결할까요?`)) { await connect({ url: j.u, key: j.k, store: j.s }); if (!who) { ui.tab = 'set'; render(); toast('내 이름을 먼저 저장해 주세요'); } }
+    if (confirm(`매장 공유 데이터(${j.s})에 연결할까요?`)) { await connect({ url: j.u, key: j.k, store: j.s });  }
   } catch { toast('초대 링크가 올바르지 않습니다'); }
 })();
 
@@ -646,13 +613,6 @@ async function connect(c) {
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { ui.tab = b.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); });
 $('#syncBadge').onclick = () => { if (cfg.url) sync(true); else { ui.tab = 'set'; render(); } };
 render();
-if (!who) setTimeout(askName, 300);
-function askName() {
-  openSheet('처음 오셨네요', `<p class="muted small">지금 쓰는 사람 이름을 넣어 주세요. 작업 기록에 남습니다.</p>
-    <div class="field"><input id="nm" placeholder="예: 사장님, 현호"></div><button class="btn pri wide" id="nmSave">시작하기</button>`, root => {
-    root.querySelector('#nmSave').onclick = () => { const n = root.querySelector('#nm').value.trim(); if (!n) return toast('이름을 넣어 주세요'); who = n; save(LS.who, who); closeSheet(); render(); };
-  });
-}
 sync();
 setInterval(() => { if (document.visibilityState === 'visible') sync(); }, 15000);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sync(); render(); } });
