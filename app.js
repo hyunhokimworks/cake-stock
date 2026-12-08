@@ -2,7 +2,7 @@
 /* 케이크 재고 — 매장 케이크 재고·발주·예약 관리
  * 모든 변경은 '이벤트'로 쌓고(누가·언제·무엇), 재고는 이벤트를 다시 계산해서 낸다.
  * 그래서 여러 폰이 동시에 써도 충돌이 없고, 기록 탭에서 아무 작업이나 되돌릴 수 있다.
- * 공유: Supabase 연결 시 사장님·직원 폰이 같은 데이터를 본다(설정 탭). 미연결이면 이 폰에만 저장.
+ * 공유: Supabase 연결 시 사장님·직원 폰이 같은 데이터를 본다(설정 탭). 미연결이면 이 기기에 저장.
  */
 
 // ---------- 저장소 ----------
@@ -141,7 +141,7 @@ function render() {
 function renderSync() {
   const b = $('#syncBadge');
   const q = queue.length;
-  if (!cfg.url) { b.className = 'sync off'; b.textContent = '이 폰에만 저장'; }
+  if (!cfg.url) { b.className = 'sync off'; b.textContent = '이 기기에 저장'; }
   else if (syncState === 'err') { b.className = 'sync err'; b.textContent = q ? `전송 대기 ${q}` : '연결 오류'; }
   else { b.className = 'sync on'; b.textContent = q ? `전송 중 ${q}` : '공유 중 ✓'; }
 }
@@ -455,7 +455,7 @@ function vSet() {
       <div class="row wrap"><button class="btn" id="shareLink">직원 초대 링크 복사</button><button class="btn" id="syncNow">지금 동기화</button><button class="btn danger" id="unlink">이 폰 연결 해제</button></div>
       <p class="small muted">초대 링크를 카톡으로 보내면, 받은 사람이 열기만 해도 같은 매장 데이터에 연결됩니다. 링크가 곧 열쇠이니 매장 사람에게만 보내세요.</p>`;
   } else {
-    h += `<p class="small muted">지금은 이 폰에만 저장됩니다. Supabase(무료)를 연결하면 모든 폰이 같은 재고를 봅니다. 초대 링크를 받았다면 그 링크로 열면 자동 연결됩니다.</p>
+    h += `<p class="small muted">지금은 이 기기에 저장됩니다. Supabase(무료)를 연결하면 모든 폰이 같은 재고를 봅니다. 초대 링크를 받았다면 그 링크로 열면 자동 연결됩니다.</p>
       <div class="field"><label>Supabase Project URL</label><input id="cUrl" placeholder="https://xxxx.supabase.co"></div>
       <div class="field"><label>anon public key</label><input id="cKey" placeholder="eyJ..."></div>
       <div class="field"><label>매장 코드 (12자 이상, 추측하기 어렵게)</label><input id="cStore" value="${esc(cfg.store || suggestCode())}"></div>
@@ -641,7 +641,7 @@ $('#syncBadge').onclick = () => { if (cfg.url) sync(true); else { ui.tab = 'set'
 render();
 if (!who) setTimeout(askName, 300);
 function askName() {
-  openSheet('처음 오셨네요', `<p class="muted small">이 폰을 쓰는 사람 이름을 넣어 주세요. 작업 기록에 남습니다.</p>
+  openSheet('처음 오셨네요', `<p class="muted small">지금 쓰는 사람 이름을 넣어 주세요. 작업 기록에 남습니다.</p>
     <div class="field"><input id="nm" placeholder="예: 사장님, 현호"></div><button class="btn pri wide" id="nmSave">시작하기</button>`, root => {
     root.querySelector('#nmSave').onclick = () => { const n = root.querySelector('#nm').value.trim(); if (!n) return toast('이름을 넣어 주세요'); who = n; save(LS.who, who); closeSheet(); render(); };
   });

@@ -1,5 +1,5 @@
 // 앱 화면 파일을 캐시해 오프라인에서도 열리게 한다. 동기화 요청(Supabase)은 건드리지 않는다.
-const V = 'cake-v2';
+const V = 'cake-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'seed.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
   ...['cream-top-scs','padding-bear','strawberry-sled','winter-snowman','winter-deep-choco','winter-red-berry','strawberry-yogurt-tree','brownie-rudolph','white-snow','scs','icebox'].map(n => `img/${n}.jpg`)];
