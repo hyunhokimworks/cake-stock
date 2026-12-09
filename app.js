@@ -148,58 +148,133 @@ function renderSync() {
 }
 
 // --- 재고 탭
-// 재고 카드: 이 케이크의 발주(도착일)·예약(픽업일)을 날짜별로 한 줄씩
+// 재고 화면 = ① 날짜 띠(앞으로 2주 예약·입고) ② 고른 날 할 일(픽업·입고 바로 처리) ③ 케이크 카드
 const mdDay = s => { const t = today(); if (s === t) return '오늘'; if (s === addDays(t, 1)) return '내일'; const d = new Date(s + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}`; };
+const qtySum = arr => arr.reduce((a, x) => a + (Number(x.qty) || 0), 0);
+
+// 카드 안: 이 케이크의 입고(도착일)·예약(픽업일)을 날짜별 칩으로. 없으면 줄 자체를 안 그린다.
 function datesHTML(id) {
   const t = today();
   const sum = (arr, key) => { const m = new Map(); arr.forEach(x => m.set(x[key], (m.get(x[key]) || 0) + (Number(x.qty) || 0))); return [...m].sort((a, b) => a[0].localeCompare(b[0])); };
   const os = sum([...S.orders.values()].filter(o => o.cakeId === id && o.status === 'open'), 'arrive');
   const rs = sum([...S.resv.values()].filter(r => r.cakeId === id && r.status === 'pending'), 'date');
+  if (!os.length && !rs.length) return '';
   const chip = ([d, q], cls) => `<span class="dc ${cls}${d < t ? ' late' : d === t ? ' now' : ''}">${d < t ? '지남 ' : ''}${mdDay(d)} <b>${q}</b></span>`;
-  const rTot = rs.reduce((a, x) => a + x[1], 0);
   return `<div class="dates">
-    <div class="dl in${os.length ? ' has' : ''}"><em>발주</em>${os.length ? os.map(x => chip(x, 'in')).join('') : '<span class="none">없음</span>'}</div>
-    <div class="dl rv${rTot ? ' has' : ''}"><em>예약${rTot ? ` ${rTot}` : ''}</em>${rs.length ? rs.map(x => chip(x, 'rv')).join('') : '<span class="none">없음</span>'}</div></div>`;
+    ${rs.length ? `<div class="dl rv has"><em>예약</em>${rs.map(x => chip(x, 'rv')).join('')}</div>` : ''}
+    ${os.length ? `<div class="dl in has"><em>입고</em>${os.map(x => chip(x, 'in')).join('')}</div>` : ''}</div>`;
 }
 
 function vStock() {
+  const t = today();
+  if (!ui.sday || ui.sday < t) ui.sday = t;
   const cakes = activeCakes();
   const cats = ['all', 'season', 'whole'];
-  const list = cakes.filter(c => ui.cat === 'all' || c.cat === ui.cat || (ui.cat === 'resv' && (() => { const p = per(c.id); return p.todayResv + p.overdue + p.futureResv > 0; })()));
-  const tot = cakes.reduce((a, c) => { const p = per(c.id); a.on += Math.max(0, p.onHand); a.r += p.todayResv + p.overdue; a.all += p.todayResv + p.overdue + p.futureResv; a.in += p.incoming; return a; }, { on: 0, r: 0, all: 0, in: 0 });
-  const resvCount = [...S.resv.values()].filter(r => r.status === 'pending').length;
-  const overdue = [...S.resv.values()].filter(r => r.status === 'pending' && r.date < today());
-  const short = shortages();
+  const hasResv = c => { const p = per(c.id); return p.todayResv + p.overdue + p.futureResv > 0; };
+  const list = cakes.filter(c => ui.cat === 'all' || c.cat === ui.cat || (ui.cat === 'resv' && hasResv(c)));
+  const resvP = [...S.resv.values()].filter(r => r.status === 'pending');
+  const ordO = [...S.orders.values()].filter(o => o.status === 'open');
+  const short = shortages(14);
+  const shortDay = new Set(short.map(s => s.date));
+  const onHand = cakes.reduce((a, c) => a + Math.max(0, per(c.id).onHand), 0);
 
-  let h = `<div class="summary four">
-    <div class="stat"><b>${tot.on}</b><span>매장 재고</span></div>
-    <div class="stat acc" data-go="resv"><b>${tot.all}</b><span>예약 대기 (${resvCount}건)</span></div>
-    <div class="stat ${tot.r ? 'warn' : ''}" data-go="resv"><b>${tot.r}</b><span>오늘 픽업</span></div>
-    <div class="stat"><b>${tot.in}</b><span>입고 예정</span></div></div>`;
-  if (overdue.length) h += `<div class="alert warn">지난 날짜 미픽업 예약 ${overdue.length}건 — 예약 탭에서 픽업/노쇼 처리해 주세요.</div>`;
-  if (short.length) h += `<div class="alert bad"><b>예약 대비 부족</b> (발주 필요)<ul>${short.slice(0, 6).map(s => `<li>${relDay(s.date)}까지 ${esc(s.cake.name)} <b>${s.need}개</b> 부족</li>`).join('')}</ul></div>`;
+  // ① 상단 요약 한 줄
+  let h = `<div class="sumline">
+    <span><b>${onHand}</b> 매장 재고</span>
+    <span class="acc"><b>${qtySum(resvP)}</b> 예약 대기 <small>${resvP.length}건</small></span>
+    <span class="okc"><b>${qtySum(ordO)}</b> 입고 예정</span>
+    <button class="btn sm" id="bulkCount">재고 한번에 세기</button>
+    ${short.length ? `<span class="badc" data-go="order"><b>${short.length}</b> 종 부족 → 발주</span>` : ''}
+  </div>`;
 
-  h += `<div class="chips">${cats.map(k => `<button class="chip ${ui.cat === k ? 'on' : ''}" data-cat="${k}">${k === 'all' ? '전체' : CAT[k]}</button>`).join('')}<button class="chip ${ui.cat === 'resv' ? 'on' : ''}" data-cat="resv">예약 있는 것<span class="n">${cakes.filter(c => { const p = per(c.id); return p.todayResv + p.overdue + p.futureResv > 0; }).length}</span></button></div>`;
+  // ② 날짜 띠: 지난 미처리 + 앞으로 14일
+  const late = { r: resvP.filter(r => r.date < t), o: ordO.filter(o => o.arrive < t) };
+  // 마지막 예약·입고 날까지(최소 14일, 최대 45일) 보여 준다 — 크리스마스 같은 몰리는 날이 띠에서 안 빠지게
+  const lastDay = [...resvP.map(r => r.date), ...ordO.map(o => o.arrive)].filter(d => d >= t).sort().pop() || t;
+  const span = Math.min(45, Math.max(14, Math.round((new Date(lastDay + 'T00:00:00') - new Date(t + 'T00:00:00')) / 864e5) + 2));
+  const days = []; for (let i = 0; i < span; i++) days.push(addDays(t, i));
+  h += `<div class="strip">`;
+  if (late.r.length || late.o.length) h += `<button class="sd late ${ui.sday === 'late' ? 'on' : ''}" data-sday="late"><span class="w">지난 날</span><b>!</b><span class="r">${qtySum(late.r) ? '예약 ' + qtySum(late.r) : ''}</span><span class="i">${qtySum(late.o) ? '입고 ' + qtySum(late.o) : ''}</span></button>`;
+  h += days.map(d => {
+    const dd = new Date(d + 'T00:00:00'); const r = qtySum(resvP.filter(x => x.date === d)); const o = qtySum(ordO.filter(x => x.arrive === d));
+    return `<button class="sd ${ui.sday === d ? 'on' : ''} ${dd.getDay() === 0 ? 'sun' : dd.getDay() === 6 ? 'sat' : ''} ${shortDay.has(d) ? 'short' : ''}" data-sday="${d}">
+      <span class="w">${d === t ? '오늘' : d === addDays(t, 1) ? '내일' : WD[dd.getDay()]}</span><b>${dd.getMonth() + 1}/${dd.getDate()}</b>
+      <span class="r">${r ? '예약 ' + r : ''}</span><span class="i">${o ? '입고 ' + o : ''}</span></button>`;
+  }).join('') + `</div>`;
+
+  // ③ 고른 날 할 일
+  const isLate = ui.sday === 'late';
+  const dayR = (isLate ? late.r : resvP.filter(r => r.date === ui.sday)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const dayO = isLate ? late.o : ordO.filter(o => o.arrive === ui.sday);
+  if (!isLate && ui.sday === t) late.r.forEach(r => dayR.unshift(r)); // 오늘 화면엔 안 찾아간 지난 예약도 위에
+  const label = isLate ? '지난 날 미처리' : relDay(ui.sday);
+  const thumb = id => `<div class="thumb">${photoHTML(S.cakes.get(id))}</div>`;
+  h += `<div class="today">
+    <div class="col">
+      <div class="ch"><b>${label} 픽업</b><span class="muted">${dayR.length}건 · ${qtySum(dayR)}개</span><span class="spacer"></span><button class="btn sm pri" id="qResv">＋ 예약</button></div>
+      ${dayR.length ? dayR.map(r => `<div class="trow">${thumb(r.cakeId)}
+        <div class="tt"><div><b>${esc(r.time || (r.date < t ? mdDay(r.date) : '시간 미정'))}</b> ${esc(r.name)}${r.date < t ? ' <span class="tag bad">지남</span>' : ''}${r.paid ? '' : ' <span class="tag warn">미결제</span>'}</div>
+        <div class="s">${esc(cakeName(r.cakeId))} <b>× ${r.qty}</b>${r.memo ? ' · ' + esc(r.memo) : ''}</div></div>
+        <button class="btn sm ok" data-pick="${r.id}">픽업</button><button class="btn sm ghost" data-edit="${r.id}">⋯</button></div>`).join('') : `<div class="none">픽업 예약 없음</div>`}
+    </div>
+    <div class="col">
+      <div class="ch"><b>${label} 입고</b><span class="muted">${qtySum(dayO)}개</span><span class="spacer"></span><button class="btn sm" id="qOrder">＋ 발주</button></div>
+      ${dayO.length ? dayO.map(o => `<div class="trow">${thumb(o.cakeId)}
+        <div class="tt"><div>${esc(cakeName(o.cakeId))} <b>× ${o.qty}</b></div><div class="s">${fmtDay(o.date)} 발주${o.arrive < t ? ' · <span class="tag bad">지연</span>' : ''}</div></div>
+        <button class="btn sm ok" data-recvq="${o.id}">입고</button></div>`).join('') : `<div class="none">입고 예정 없음</div>`}
+    </div></div>`;
+
+  // ④ 케이크 카드
+  h += `<div class="chips">${cats.map(k => `<button class="chip ${ui.cat === k ? 'on' : ''}" data-cat="${k}">${k === 'all' ? '전체' : CAT[k]}</button>`).join('')}<button class="chip ${ui.cat === 'resv' ? 'on' : ''}" data-cat="resv">예약 있는 것<span class="n">${cakes.filter(hasResv).length}</span></button></div>`;
   if (!list.length) h += `<div class="empty">케이크가 없습니다. 설정 → 케이크 목록에서 추가하세요.</div>`;
+  const shortBy = Object.fromEntries(short.map(s => [s.cake.id, s]));
   h += `<div class="grid">${list.map(c => {
-    const p = per(c.id);
+    const p = per(c.id); const sh = shortBy[c.id];
     const cls = p.available < 0 ? 'neg' : p.available === 0 ? 'zero' : '';
-    return `<div class="cake" data-cake="${c.id}">
-      <div class="ph">${photoHTML(c)}<span class="badge">${CAT[c.cat] || ''}</span></div>
+    return `<div class="cake ${sh ? 'short' : ''} ${p.todayResv + p.overdue ? 'haspick' : ''}" data-cake="${c.id}">
+      <div class="ph">${photoHTML(c)}${c.cat === 'season' ? '<span class="badge">NEW</span>' : ''}
+        <span class="avail ${cls}"><b>${p.available}</b><i>판매 가능</i></span></div>
       <div class="body">
         <div class="nm">${esc(c.name)}</div>
-        <div class="big ${cls}"><b>${p.available}</b><span>판매 가능</span></div>
-        <div class="meta"><span>매장 ${p.onHand}</span>${p.incoming ? `<span class="in">입고예정 ${p.incoming}</span>` : ''}</div>
+        <div class="meta"><span>재고 <b>${p.onHand}</b></span>${p.todayResv + p.overdue ? `<span class="r">오늘 픽업 ${p.todayResv + p.overdue}</span>` : ''}${sh ? `<span class="bd">${mdDay(sh.date)}까지 ${sh.need} 부족</span>` : ''}</div>
         ${datesHTML(c.id)}
-        <div class="acts"><button class="btn sm" data-sale="${c.id}">−1 판매</button><button class="btn sm ghost" data-detail="${c.id}">더보기</button></div>
+        <div class="acts"><button class="btn sm" data-sale="${c.id}">−1 판매</button><button class="btn sm" data-qr="${c.id}">＋ 예약</button></div>
       </div></div>`;
   }).join('')}</div>`;
+
   view.innerHTML = h;
   view.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => { ui.cat = b.dataset.cat; render(); });
-  view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { ui.tab = b.dataset.go; ui.day = today(); render(); window.scrollTo(0, 0); });
+  view.querySelectorAll('[data-sday]').forEach(b => b.onclick = () => { ui.sday = b.dataset.sday; render(); });
+  view.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { ui.tab = b.dataset.go; render(); window.scrollTo(0, 0); });
+  $('#qResv').onclick = () => resvForm(null, { date: isLate ? t : ui.sday });
+  $('#bulkCount').onclick = countForm;
+  $('#qOrder').onclick = () => orderForm(isLate ? undefined : ui.sday);
+  view.querySelectorAll('[data-recvq]').forEach(b => b.onclick = () => { const o = S.orders.get(b.dataset.recvq); emit('order_receive', { id: o.id, qty: Number(o.qty) }, `${cakeName(o.cakeId)} ${o.qty}개 입고`); });
   view.querySelectorAll('[data-sale]').forEach(b => b.onclick = ev => { ev.stopPropagation(); const id = b.dataset.sale; emit('adj', { cakeId: id, delta: -1, reason: 'sale' }, `${cakeName(id)} 1개 판매`); });
-  view.querySelectorAll('[data-detail]').forEach(b => b.onclick = ev => { ev.stopPropagation(); cakeSheet(b.dataset.detail); });
-  view.querySelectorAll('.cake .ph').forEach(b => b.onclick = () => cakeSheet(b.closest('.cake').dataset.cake));
+  view.querySelectorAll('[data-qr]').forEach(b => b.onclick = ev => { ev.stopPropagation(); resvForm(null, { cakeId: b.dataset.qr, date: ui.sday === 'late' ? t : ui.sday }); });
+  view.querySelectorAll('.cake .ph, .cake .nm').forEach(b => b.onclick = () => cakeSheet(b.closest('.cake').dataset.cake));
+  bindResvActions(view);
+  // 날짜 띠: 고른 날이 보이게
+  view.querySelector('.sd.on')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+}
+
+// 마감·오픈 때 전 케이크 실재고를 한 화면에서 입력 → 다른 것만 'count' 조정으로 기록
+function countForm() {
+  const cakes = activeCakes();
+  openSheet('재고 한번에 세기', `
+    <p class="small muted">매장에 실제 있는 개수를 넣으세요. 바뀐 케이크만 기록됩니다.</p>
+    <div class="olist">${cakes.map(c => `<div class="orow"><div class="thumb" style="width:38px;height:38px;border-radius:8px;overflow:hidden">${photoHTML(c)}</div><div class="nm">${esc(c.name)}<span class="hint" style="color:var(--mute);font-weight:400">지금 기록 ${per(c.id).onHand}개</span></div>
+      <div class="stepper"><button type="button" data-d="-1" data-id="${c.id}">−</button><input type="number" inputmode="numeric" min="0" value="${Math.max(0, per(c.id).onHand)}" data-q="${c.id}"><button type="button" data-d="1" data-id="${c.id}">+</button></div></div>`).join('')}</div>
+    <button class="btn pri wide" id="cSave" style="margin-top:10px">저장</button>`, root => {
+    root.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const i = root.querySelector(`[data-q="${b.dataset.id}"]`); i.value = Math.max(0, (+i.value || 0) + (+b.dataset.d)); });
+    root.querySelector('#cSave').onclick = () => {
+      const ch = [...root.querySelectorAll('[data-q]')].map(i => ({ id: i.dataset.q, d: (parseInt(i.value, 10) || 0) - per(i.dataset.q).onHand })).filter(x => x.d);
+      closeSheet();
+      if (!ch.length) return toast('바뀐 수량이 없습니다');
+      ch.forEach(x => emit('adj', { cakeId: x.id, delta: x.d, reason: 'count' }));
+      toast(`${ch.length}종 재고를 맞췄습니다`);
+    };
+  });
 }
 
 function cakeSheet(id) {
@@ -303,9 +378,9 @@ function cakePicker(sel) {
   return `<div class="pick" id="pick">${activeCakes().map(c => `<button type="button" data-c="${c.id}" class="${sel === c.id ? 'on' : ''}"><div class="ph">${photoHTML(c)}</div><span>${esc(c.name)}</span></button>`).join('')}</div>`;
 }
 
-function resvForm(r) {
+function resvForm(r, preset = {}) {
   const editing = !!r;
-  r = r || { cakeId: '', qty: 1, date: ui.day && ui.day >= today() ? ui.day : today(), time: '', name: '', phone: '', memo: '', paid: false, source: '전화' };
+  r = r || { cakeId: '', qty: 1, date: ui.day && ui.day >= today() ? ui.day : today(), time: '', name: '', phone: '', memo: '', paid: false, source: '전화', ...preset };
   openSheet(editing ? '예약 수정' : '예약 등록', `
     <div class="field"><label>케이크</label>${cakePicker(r.cakeId)}</div>
     <div class="two">
@@ -335,6 +410,7 @@ function resvForm(r) {
     };
     root.querySelectorAll('#pick button').forEach(b => b.onclick = () => { cakeId = b.dataset.c; root.querySelectorAll('#pick button').forEach(x => x.classList.toggle('on', x === b)); hint(); });
     root.querySelector('#fDate').onchange = hint; hint();
+    root.querySelector('#pick button.on')?.scrollIntoView({ block: 'nearest' });
     const q = root.querySelector('#fQty');
     root.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { q.value = Math.max(1, (+q.value || 1) + (+b.dataset.s)); });
     root.querySelector('#fSave').onclick = () => {
@@ -348,7 +424,7 @@ function resvForm(r) {
       if (!v.name) return toast('예약자 이름을 넣어 주세요');
       if (editing) emit('resv_edit', { id: r.id, patch: v }, '예약 수정됨');
       else emit('resv', { id: uid(), ...v }, `${v.name} ${cakeName(v.cakeId)} ${v.qty}개 예약`);
-      ui.day = v.date; ui.q = '';
+      ui.day = v.date; ui.sday = v.date; ui.q = '';
       closeSheet(); render();
     };
   });
@@ -377,7 +453,7 @@ function vOrder() {
   const done = [...S.orders.values()].filter(o => o.status === 'done').sort((a, b) => b.recvTs - a.recvTs).slice(0, 15);
   if (done.length) h += `<h2>최근 입고</h2><div class="list">${done.map(o => `<div class="item done"><div class="s">${fmtTs(o.recvTs)} · ${esc(cakeName(o.cakeId))} <b>${o.received}개</b> 입고${Number(o.received) !== Number(o.qty) ? ` <span class="tag warn">발주 ${o.qty}</span>` : ''}</div></div>`).join('')}</div>`;
   view.innerHTML = h;
-  $('#newOrder').onclick = orderForm;
+  $('#newOrder').onclick = () => orderForm();
   view.querySelectorAll('[data-recv]').forEach(b => b.onclick = () => {
     const o = S.orders.get(b.dataset.recv);
     openSheet('입고 확인', `<p><b>${esc(cakeName(o.cakeId))}</b> · 발주 ${o.qty}개</p>
@@ -398,9 +474,9 @@ function vOrder() {
   view.querySelectorAll('[data-ocancel]').forEach(b => b.onclick = () => { const o = S.orders.get(b.dataset.ocancel); if (confirm(`${cakeName(o.cakeId)} ${o.qty}개 발주를 취소할까요?`)) emit('order_cancel', { id: o.id }, '발주 취소'); });
 }
 
-function orderForm() {
+function orderForm(arriveDay) {
   const t = today();
-  let arrive = addDays(t, 1);
+  let arrive = arriveDay && arriveDay > t ? arriveDay : addDays(t, 1);
   const body = () => {
     const short = Object.fromEntries(shortages(14).filter(s => s.date <= arrive).map(s => [s.cake.id, s.need]));
     return activeCakes().map(c => {
