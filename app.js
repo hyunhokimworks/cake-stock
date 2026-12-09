@@ -15,6 +15,7 @@ let queue = load(LS.queue, []);
 let cfg = load(LS.cfg, {});
 let who = load(LS.who, '');
 let ui = Object.assign({ cat: 'all', day: null }, load(LS.ui, {}), { tab: 'stock' }); // 열 때는 항상 재고 탭
+if (!['all', 'season', 'whole', 'resv'].includes(ui.cat)) ui.cat = 'all'; // 없어진 분류(조각 등)로 저장돼 있으면 전체로
 let syncState = 'local';
 
 // ---------- 날짜 ----------
@@ -29,7 +30,7 @@ const fmtTs = ts => { const d = new Date(ts); return `${d.getMonth() + 1}/${d.ge
 const won = n => n == null || n === '' ? '' : Number(n).toLocaleString('ko-KR') + '원';
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const CAT = { season: '시즌', whole: '홀케이크', slice: '조각' };
+const CAT = { season: '홀리데이 NEW', whole: '홀케이크' };
 
 // ---------- 이벤트 ----------
 function emit(type, data, msg) {
@@ -147,9 +148,23 @@ function renderSync() {
 }
 
 // --- 재고 탭
+// 재고 카드: 이 케이크의 발주(도착일)·예약(픽업일)을 날짜별로 한 줄씩
+const mdDay = s => { const t = today(); if (s === t) return '오늘'; if (s === addDays(t, 1)) return '내일'; const d = new Date(s + 'T00:00:00'); return `${d.getMonth() + 1}/${d.getDate()}`; };
+function datesHTML(id) {
+  const t = today();
+  const sum = (arr, key) => { const m = new Map(); arr.forEach(x => m.set(x[key], (m.get(x[key]) || 0) + (Number(x.qty) || 0))); return [...m].sort((a, b) => a[0].localeCompare(b[0])); };
+  const os = sum([...S.orders.values()].filter(o => o.cakeId === id && o.status === 'open'), 'arrive');
+  const rs = sum([...S.resv.values()].filter(r => r.cakeId === id && r.status === 'pending'), 'date');
+  const chip = ([d, q], cls) => `<span class="dc ${cls}${d < t ? ' late' : d === t ? ' now' : ''}">${d < t ? '지남 ' : ''}${mdDay(d)} <b>${q}</b></span>`;
+  const rTot = rs.reduce((a, x) => a + x[1], 0);
+  return `<div class="dates">
+    <div class="dl in${os.length ? ' has' : ''}"><em>발주</em>${os.length ? os.map(x => chip(x, 'in')).join('') : '<span class="none">없음</span>'}</div>
+    <div class="dl rv${rTot ? ' has' : ''}"><em>예약${rTot ? ` ${rTot}` : ''}</em>${rs.length ? rs.map(x => chip(x, 'rv')).join('') : '<span class="none">없음</span>'}</div></div>`;
+}
+
 function vStock() {
   const cakes = activeCakes();
-  const cats = ['all', 'season', 'whole', 'slice'];
+  const cats = ['all', 'season', 'whole'];
   const list = cakes.filter(c => ui.cat === 'all' || c.cat === ui.cat || (ui.cat === 'resv' && (() => { const p = per(c.id); return p.todayResv + p.overdue + p.futureResv > 0; })()));
   const tot = cakes.reduce((a, c) => { const p = per(c.id); a.on += Math.max(0, p.onHand); a.r += p.todayResv + p.overdue; a.all += p.todayResv + p.overdue + p.futureResv; a.in += p.incoming; return a; }, { on: 0, r: 0, all: 0, in: 0 });
   const resvCount = [...S.resv.values()].filter(r => r.status === 'pending').length;
@@ -175,7 +190,7 @@ function vStock() {
         <div class="nm">${esc(c.name)}</div>
         <div class="big ${cls}"><b>${p.available}</b><span>판매 가능</span></div>
         <div class="meta"><span>매장 ${p.onHand}</span>${p.incoming ? `<span class="in">입고예정 ${p.incoming}</span>` : ''}</div>
-        <div class="rv ${p.todayResv + p.overdue + p.futureResv ? 'has' : ''}">예약 <b>${p.todayResv + p.overdue + p.futureResv}</b>개${p.todayResv + p.overdue + p.futureResv ? ` <span>오늘 ${p.todayResv + p.overdue} · 이후 ${p.futureResv}</span>` : ''}</div>
+        ${datesHTML(c.id)}
         <div class="acts"><button class="btn sm" data-sale="${c.id}">−1 판매</button><button class="btn sm ghost" data-detail="${c.id}">더보기</button></div>
       </div></div>`;
   }).join('')}</div>`;

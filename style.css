@@ -172,3 +172,20 @@ table.short td:last-child { text-align: right; font-weight: 700; color: var(--ba
 .cake .rv.has { background: var(--accent-soft); color: var(--accent); }
 .cake .rv span { font-size: 11.5px; opacity: .85; }
 @media (min-width: 900px) { .grid { grid-template-columns: repeat(4, 1fr); } main { max-width: 1100px; } }
+
+/* 재고 카드: 발주·예약 날짜 */
+.cake .dates { display: grid; gap: 4px; }
+.cake .dl { min-height: 26px; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; font-size: 12px; border-radius: 8px; padding: 4px 6px; background: transparent; border: 1px dashed var(--line); color: var(--mute); }
+.cake .dl.has { border-color: transparent; }
+.cake .dl em { font-style: normal; font-weight: 700; min-width: 30px; }
+.cake .dl.in.has { background: var(--ok-soft); }
+.cake .dl.in.has em { color: var(--ok); }
+.cake .dl.rv.has { background: var(--accent-soft); }
+.cake .dl.rv.has em { color: var(--accent); }
+.cake .dc { background: var(--card, #fff); border-radius: 6px; padding: 1px 6px; color: var(--ink, inherit); white-space: nowrap; }
+.cake .dc b { font-size: 13px; }
+.cake .dc.now { outline: 1.5px solid currentColor; font-weight: 700; }
+.cake .dc.rv.now { color: var(--accent); }
+.cake .dc.in.now { color: var(--ok); }
+.cake .dc.late { color: #c0392b; font-weight: 700; }
+.cake .dl .none { opacity: .6; }
