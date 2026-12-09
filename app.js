@@ -119,7 +119,7 @@ const cakeName = id => S.cakes.get(id)?.name || '(삭제된 케이크)';
 const per = id => S.per.get(id) || { onHand: 0, todayResv: 0, overdue: 0, futureResv: 0, incoming: 0, available: 0, sold: 0, waste: 0 };
 
 function photoHTML(c) {
-  const src = c?.photo || c?.img;
+  const src = c?.photo || (c?.img ? c.img + '?v=2' : ''); // ?v= : 사진 교체 시 올려서 옛 캐시 무시
   if (src) return `<img src="${src}" alt="${esc(c.name)}" loading="lazy">`;
   // 사진 없는 케이크: 글자 대신 케이크 그림(색은 이름마다 다르게)
   const hue = [...(c?.name || '?')].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);

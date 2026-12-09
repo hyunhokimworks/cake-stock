@@ -59,10 +59,9 @@ h2:first-child { margin-top: 4px; }
 .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, 1fr); } }
 .cake { background: var(--card); border-radius: var(--r); overflow: hidden; box-shadow: var(--shadow); border: 1px solid var(--line); display: flex; flex-direction: column; }
-.cake .ph { aspect-ratio: 1/1; position: relative; background: radial-gradient(circle at 50% 60%, #fff 0%, #f6eeea 75%); }
-@media (prefers-color-scheme: dark) { .cake .ph, .thumb, .pick button .ph { background: radial-gradient(circle at 50% 60%, #3a302d 0%, #2a2321 75%) !important; } }
-.ph img, .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 6%; }
-.thumb { background: #f6eeea; }
+.cake .ph { aspect-ratio: 1/1; position: relative; overflow: hidden; background: #c4102a; }
+.ph img, .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb { background: #c4102a; }
 .ph .ph-empty { width: 100%; height: 100%; display: grid; place-items: center; font-size: 30px; font-weight: 800; color: #fff; }
 .cake .badge { position: absolute; left: 8px; top: 8px; font-size: 11px; background: rgba(0,0,0,.55); color: #fff; padding: 2px 7px; border-radius: 999px; }
 .cake .body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
